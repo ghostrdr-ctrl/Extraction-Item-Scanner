@@ -10,6 +10,10 @@ item by:
 
 The matched price is shown in a large, register-friendly panel.
 
+It can also **ring up a sale**: add scanned items or open department amounts,
+and the panel on the right keeps a running subtotal, each tax, and the total,
+with a **Clear Sale** button to start over.
+
 > [!IMPORTANT]
 > **Not affiliated with Gilbarco.** This is an independent, unofficial tool. It
 > is **NOT** approved, endorsed, sponsored by, or affiliated with Gilbarco Inc.,
@@ -34,6 +38,32 @@ page and double-click it. No Python, no install.
 3. Or just start typing a description / item number to filter the list.
 
 The last file you opened is remembered and re-loaded on the next launch.
+
+### Ringing up a total
+
+- **F2** / **+ Add to Sale** adds the item on screen. Double-click a row in the
+  results list to add it too. Tick **Add scans to sale** to add every scan
+  automatically. Scanning the same item again raises its quantity.
+- **F3** / **Dept Sale** rings an amount to a department, like a department key
+  on the register.
+- **F4** / **Qty** changes the selected line's quantity; **Void Line** (or Del)
+  removes it.
+- **F12** / **Clear Sale** empties the sale.
+- The total includes tax. Each tax is shown on its own line and rounded to the
+  cent once for the whole sale, as a register prints it. Untick **Charge tax** to
+  see the total without tax.
+
+### Departments and taxes
+
+Use a **full-store extraction** (`PassportDataMaintenance`) to get department
+names and tax rates. The department list next to the search box filters the
+results (pick one with the search box empty to browse it). **Sale → Departments**
+lists each department with its tax and item count.
+
+An item is charged its own tax strategy; if it has none, its department's.
+**Sale → Tax Rates** shows every rate and lets you set one by hand. Do that for
+an items-only file (which has no tax table) or to correct a rate. Rates set by
+hand are saved for that file.
 
 ## Automatic updates
 
@@ -96,11 +126,19 @@ Both are auto-detected by content:
 
 | Format | Shape | Item fields used |
 | ------ | ----- | ---------------- |
-| **JSON** | `{"Items": {"data": [ … ]}}` | `ItemId`, `Description`, `UnitPrice`, `ScanCodes[]`, `DepartmentId`, `Active` |
-| **XML** | `PassportDataMaintenance` → `<ITTDetail>` | `POSCode` (+ `POSCodeFormat`), `Description`, `RegularSellPrice`, `ItemID`, `ActiveFlag` |
+| **JSON** | `{"Items": {"data": [ … ]}}` | `ItemId`, `Description`, `UnitPrice`, `ScanCodes[]`, `DepartmentId`, `TaxGroupId`, `Active` |
+| **XML** | `PassportDataMaintenance` → `<ITTDetail>` | `POSCode` (+ `POSCodeFormat`), `Description`, `RegularSellPrice`, `ItemID`, `ActiveFlag`, `MerchandiseCode`, `TaxStrategyID` |
 
-The XML reader streams `<ITTDetail>` elements, so it handles the large
-full-store export (20k+ items, ~30 MB) quickly. A `POSCode` whose format is
+A full-store XML export also supplies departments (`<MCTDetail>`: code, name,
+tax strategy) and taxes (`<TaxMaintenanceDetail>`: strategy and its tax levels
+and rates). A JSON file is read for `Departments` and `TaxGroups` tables if it
+has them.
+
+The XML reader streams the file, so it handles the large full-store export
+(20k+ items, ~30 MB) quickly. Passport labels these files UTF-8 but can write a
+Windows-1252 byte for an accented letter in a description; such bytes are read
+as Windows-1252 instead of failing the whole file, and the status bar says how
+many there were. A `POSCode` whose format is
 `plu` is treated as a manual key, not a scannable barcode; real barcodes
 (`upcA`, `ean13`, `ean8`, `gtin`) are indexed for scanning.
 
@@ -119,8 +157,10 @@ still matches a scan of `83620218` and vice-versa.
 ## Project layout
 
 ```
-app.py               Tkinter GUI (search, big price panel, About, update banner)
-item_index.py        Format detection, parsing, and the search/scan index (no GUI)
+app.py               Tkinter GUI (search, big price panel, sale panel, About, update banner)
+item_index.py        Format detection, parsing (items, departments, taxes), search index (no GUI)
+register.py          Sale lines and tax/total math (no GUI)
+tests/               Unit tests on made-up data: python -m unittest discover -s tests
 updater.py           GitHub-release update check + self-replace
 version.py           Single source of truth for the app version
 build.py             PyInstaller one-file build
